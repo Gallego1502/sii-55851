@@ -7,6 +7,7 @@
 
 #include <vector>
 #include "Plano.h"
+#include "Socket.h"
 
 #if _MSC_VER > 1000
 #pragma once
@@ -37,9 +38,8 @@ public:
 
 	int puntos1;
 	int puntos2;
-	int fd_coords;
-	int fd_teclas;
 	DatosMemCompartida *mem_compartida;
+	Socket sock;
 };
 
 #endif // !defined(AFX_MUNDO_H__9510340A_3D75_485F_93DC_302A43B8039A__INCLUDED_)

@@ -7,7 +7,8 @@
 
 #include <vector>
 #include "Plano.h"
-
+#include <string>
+#include "Socket.h"
 #if _MSC_VER > 1000
 #pragma once
 #endif // _MSC_VER > 1000
@@ -38,8 +39,11 @@ public:
 	int puntos1;
 	int puntos2;
 	int fd_fifo;
-	int fd_coords;
-int fd_teclas;
+	Socket servidor;
+std::vector<Socket> conexiones;
+std::vector<std::string> nombres;
+void GestionaConexiones();
+void RecibeComandosJugador(int indice);
 pthread_t thid1;
 void RecibeComandosJugador();
 };

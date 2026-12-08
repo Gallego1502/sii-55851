@@ -16,10 +16,25 @@
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
-void* hilo_comandos(void* d)
+struct DatosHilo {
+    CMundo* mundo;
+    int indice;
+};
+
+void* hilo_conexiones(void* d)
 {
     CMundo* p = (CMundo*) d;
-    p->RecibeComandosJugador();
+    p->GestionaConexiones();
+    return NULL;
+}
+
+void* hilo_comandos(void* d)
+{
+    DatosHilo* datos = (DatosHilo*) d;
+    CMundo* p = datos->mundo;
+    int indice = datos->indice;
+    delete datos;
+    p->RecibeComandosJugador(indice);
     return NULL;
 }
 CMundo::CMundo()
@@ -29,11 +44,10 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-        if(fd_fifo !=-1){
-          close(fd_fifo);
-          }
-          close(fd_coords);
-          unlink("/tmp/fifo_coords");
+       for (size_t i = 0; i < conexiones.size(); i++) {
+    conexiones[i].Close();
+}
+servidor.Close();
 }
 
 void CMundo::InitGL()
@@ -102,10 +116,13 @@ void CMundo::OnDraw()
 	///////////
 	//		AQUI EMPIEZA MI DIBUJO
 	char cad[100];
-	sprintf(cad,"Jugador1: %d",puntos1);
-	print(cad,10,0,1,1,1);
-	sprintf(cad,"Jugador2: %d",puntos2);
-	print(cad,650,0,1,1,1);
+const char* nom1 = (nombres.size() > 0) ? nombres[0].c_str() : "Jugador1";
+const char* nom2 = (nombres.size() > 1) ? nombres[1].c_str() : "Jugador2";
+
+sprintf(cad, "%s: %d", nom1, puntos1);
+print(cad, 10, 0, 1, 1, 1);
+sprintf(cad, "%s: %d", nom2, puntos2);
+print(cad, 650, 0, 1, 1, 1);
 	int i;
 	for(i=0;i<paredes.size();i++)
 		paredes[i].Dibuja();
@@ -145,8 +162,8 @@ void CMundo::OnTimer(int value)
 	{
 		esfera.centro.x=0;
 		esfera.centro.y=rand()/(float)RAND_MAX;
-		esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
-		esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
+		esfera.velocidad.x=1+1*rand()/(float)RAND_MAX;
+		esfera.velocidad.y=1+1*rand()/(float)RAND_MAX;
 		puntos2++;
 	}
 	
@@ -159,12 +176,12 @@ void CMundo::OnTimer(int value)
 	{
 		esfera.centro.x=0;
 		esfera.centro.y=rand()/(float)RAND_MAX;
-		esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
-		esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
+		esfera.velocidad.x=-1-1*rand()/(float)RAND_MAX;
+		esfera.velocidad.y=-1-1*rand()/(float)RAND_MAX;
 		puntos1++;
 	}
 	//terminar juego
-	if(puntos1>=3 || puntos2>=3){
+	if(puntos1>=10 || puntos2>=10){
 	 exit(0);
 	}
 	char cad[200];
@@ -173,24 +190,17 @@ sprintf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
         jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
         jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2,
         puntos1, puntos2);
-if (fd_coords != -1) {
-    write(fd_coords, cad, sizeof(cad));
+for (size_t i = 0; i < conexiones.size(); i++) {
+    conexiones[i].Send(cad, sizeof(cad));
 }
 
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
-	switch(key)
-	{
-//	case 'a':jugador1.velocidad.x=-1;break;
-//	case 'd':jugador1.velocidad.x=1;break;
-	case 's':jugador1.velocidad.y=-6;break;
-	case 'w':jugador1.velocidad.y=6;break;
-	case 'l':jugador2.velocidad.y=-6;break;
-	case 'o':jugador2.velocidad.y=6;break;
 
-	}
+
+	
 }
 
 void CMundo::Init()
@@ -198,11 +208,12 @@ void CMundo::Init()
 
 //abrir tuberia
         fd_fifo=open("/tmp/fifo_tenis",O_WRONLY);
-        mkfifo("/tmp/fifo_coords", 0666);
-fd_coords = open("/tmp/fifo_coords", O_WRONLY);
-mkfifo("/tmp/fifo_teclas", 0666); // Por si el servidor llega antes que el cliente
-fd_teclas = open("/tmp/fifo_teclas", O_RDONLY);
-pthread_create(&thid1, NULL, hilo_comandos, this);
+        conexiones.reserve(10); // Evita que el vector mueva memoria mientras los hilos leen
+        nombres.reserve(10);
+char ip[] = "127.0.0.1";
+servidor.InitServer(ip, 5000);
+pthread_create(&thid1, NULL, hilo_conexiones, this);
+
 	Plano p;
 //pared inferior
 	p.x1=-7;p.y1=-5;
@@ -233,22 +244,45 @@ pthread_create(&thid1, NULL, hilo_comandos, this);
 	jugador2.x2=6;jugador2.y2=1;
 	
 	//velocidad esfera
-	esfera.velocidad.x=3.0f;
-	esfera.velocidad.y=3.0f;
+	esfera.velocidad.x=1.5f;
+	esfera.velocidad.y=1.5f;
 }
-void CMundo::RecibeComandosJugador()
+void CMundo::GestionaConexiones()
+{
+    while (1) {
+        Socket cliente = servidor.Accept();
+        char nombre[50];
+        if (cliente.Receive(nombre, sizeof(nombre)) > 0) {
+            printf("Cliente conectado: %s\n", nombre);
+            conexiones.push_back(cliente);
+            nombres.push_back(std::string(nombre));
+
+            int indice = conexiones.size() - 1;
+            DatosHilo* datos = new DatosHilo{this, indice};
+            pthread_t th;
+            pthread_create(&th, NULL, hilo_comandos, datos);
+        }
+    }
+}
+
+void CMundo::RecibeComandosJugador(int indice)
 {
     while (1) {
         usleep(10);
         char cad[100];
-        if (read(fd_teclas, cad, sizeof(cad)) > 0) {
-            unsigned char key;
-            sscanf(cad, "%c", &key);
+        if (conexiones[indice].Receive(cad, sizeof(cad)) <= 0) {
+            break; // El cliente se desconectó
+        }
+        unsigned char key;
+        sscanf(cad, "%c", &key);
+
+        if (indice == 0) {
             if (key == 's') jugador1.velocidad.y = -6;
             if (key == 'w') jugador1.velocidad.y = 6;
             if (key == 'x') jugador1.velocidad.y = 0;
-            if (key == 'l') jugador2.velocidad.y = -6;
-            if (key == 'o') jugador2.velocidad.y = 6;
+        } else if (indice == 1) {
+            if (key == 'l' || key == 's') jugador2.velocidad.y = -6;
+            if (key == 'o' || key == 'w') jugador2.velocidad.y = 6;
         }
     }
 }

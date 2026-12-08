@@ -25,9 +25,7 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-close(fd_coords);
-close(fd_teclas);
-unlink("/tmp/fifo_teclas");
+sock.Close();
 }
 
 void CMundo::InitGL()
@@ -121,8 +119,8 @@ void CMundo::OnDraw()
 
 void CMundo::OnTimer(int value)
 {	
-	char cad[200];
-if (fd_coords != -1 && read(fd_coords, cad, sizeof(cad)) > 0) {
+char cad[200];
+if (sock.Receive(cad, sizeof(cad)) > 0) {
     sscanf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
            &esfera.centro.x, &esfera.centro.y,
            &jugador1.x1, &jugador1.y1, &jugador1.x2, &jugador1.y2,
@@ -151,27 +149,19 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
 char cad[100];
 sprintf(cad, "%c", key);
-if (fd_teclas != -1) {
-    write(fd_teclas, cad, sizeof(cad));
-}
+sock.Send(cad, sizeof(cad));
 }
 
 void CMundo::Init()
 {
         
-        fd_coords = open("/tmp/fifo_coords", O_RDONLY);
-        mkfifo("/tmp/fifo_teclas", 0666);
-fd_teclas = open("/tmp/fifo_teclas", O_WRONLY);
-        // i. Crear fichero del tamaño de DatosMemCompartida (open y ftruncate)
-int fd_mem = open("/tmp/datos_bot", O_RDWR | O_CREAT | O_TRUNC, 0666);
-ftruncate(fd_mem, sizeof(DatosMemCompartida));
+        char nombre[50];
+printf("Introduce tu nombre de jugador: ");
+scanf("%49s", nombre);
 
-// ii. Proyectar el fichero en memoria (mmap) e iv. Asignarlo al puntero
-mem_compartida = (DatosMemCompartida *)mmap(NULL, sizeof(DatosMemCompartida), PROT_READ | PROT_WRITE, MAP_SHARED, fd_mem, 0);
-
-// iii. Cerrar el descriptor de fichero (ya no hace falta tras el mmap)
-close(fd_mem);
-        //abrir tuberia
+char ip[] = "127.0.0.1";
+sock.Connect(ip, 5000);
+sock.Send(nombre, sizeof(nombre));
 
         
 	Plano p;
